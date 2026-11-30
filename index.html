@@ -185,8 +185,9 @@ function setObs(obs){OBS={};obs.forEach(h=>(OBS[h.cliente_id]=OBS[h.cliente_id]|
 function montar(cli,obs){
   const by={};
   cli.forEach(c=>{const r=[c.nome,c.classe,c.status,c.prioridade,c.ultima_compra,Number(c.faturamento),c.meses_compra,c.contato||"",c.telefones||"",c.emails||"",c.meses_sem_compra,c.vendedor_tag||"",c.fat12==null?null:Number(c.fat12),c.origem_contato||"",c.contato_editado_por||"",c.contato_editado_em||""];r.id=c.id;r.k=String(c.id);(by[c.carteira]=by[c.carteira]||[]).push(r)});
-  const nomes=ORDEM.filter(n=>by[n]).concat(Object.keys(by).filter(n=>!ORDEM.includes(n)));
-  D=nomes.map(n=>({n,r:by[n]}));
+  const todas=new Set([...Object.keys(by),...PERFIS.map(p=>p.carteira).filter(Boolean),...(ME&&ME.carteira?[ME.carteira]:[])]);
+  const nomes=ORDEM.filter(n=>todas.has(n)).concat([...todas].filter(n=>!ORDEM.includes(n)).sort());
+  D=nomes.map(n=>({n,r:by[n]||[]}));
   setObs(obs);
 }
 async function iniciar(){
@@ -263,7 +264,7 @@ function list(){
   const L=atual();
   L.sort(f==="ret"?(a,b)=>retorno(a).localeCompare(retorno(b)):s==="val"?(a,b)=>b[5]-a[5]:s==="rec"?(a,b)=>(a[10]??99)-(b[10]??99):(a,b)=>a[3]-b[3]||b[5]-a[5]);
   const bulk=ME&&ME.admin&&L.length&&D.length>1?`<li class="bulk">Transferir os <b>${L.length}</b> clientes listados para <select data-bdest aria-label="Carteira de destino">${destOpts(D[v].n,BDEST)}</select><button class="lk" data-bulk="1">Transferir</button></li>`:"";
-  $("list").innerHTML=L.length?bulk+L.map(rowHtml).join(""):'<li class="empty">Nenhum cliente neste filtro. Limpe a busca ou escolha “Todos”.</li>';
+  $("list").innerHTML=L.length?bulk+L.map(rowHtml).join(""):D[v].r.length?'<li class="empty">Nenhum cliente neste filtro. Limpe a busca ou escolha “Todos”.</li>':'<li class="empty">Esta carteira ainda não tem clientes. Quem administra pode transferir clientes para ela.</li>';
 }
 function painelHtml(){
   const lim=Date.now()-PER*864e5,h=hojeStr(),cart={};
