@@ -133,6 +133,7 @@ li.pn{list-style:none}
 <div class="fm"><button type="button" class="lk" id="pcancel">Cancelar</button><button class="sv">Salvar</button></div></form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 // ====== CONFIGURAÇÃO (cole aqui os dados do seu projeto Supabase) ======
 const SUPABASE_URL = "https://xederukdljrqtxcmkfsz.supabase.co";      // endereço base do projeto (sem /rest/v1)
@@ -184,7 +185,7 @@ async function fetchAll(tab,cols){let out=[],from=0,step=1000;for(;;){const{data
 function setObs(obs){OBS={};obs.forEach(h=>(OBS[h.cliente_id]=OBS[h.cliente_id]||[]).push(h));Object.values(OBS).forEach(a=>a.sort((x,y)=>y.criado_em.localeCompare(x.criado_em)));lastObs=Date.now()}
 function montar(cli,obs){
   const by={};
-  cli.forEach(c=>{const r=[c.nome,c.classe,c.status,c.prioridade,c.ultima_compra,Number(c.faturamento),c.meses_compra,c.contato||"",c.telefones||"",c.emails||"",c.meses_sem_compra,c.vendedor_tag||"",c.fat12==null?null:Number(c.fat12),c.origem_contato||"",c.contato_editado_por||"",c.contato_editado_em||""];r.id=c.id;r.k=String(c.id);(by[c.carteira]=by[c.carteira]||[]).push(r)});
+  cli.forEach(c=>{const r=[c.nome,c.classe,c.status,c.prioridade,c.ultima_compra,Number(c.faturamento),c.meses_compra,c.contato||"",c.telefones||"",c.emails||"",c.meses_sem_compra,c.vendedor_tag||"",c.fat12==null?null:Number(c.fat12),c.origem_contato||"",c.contato_editado_por||"",c.contato_editado_em||"",c.carteira_origem||""];r.id=c.id;r.k=String(c.id);(by[c.carteira]=by[c.carteira]||[]).push(r)});
   const todas=new Set([...Object.keys(by),...PERFIS.map(p=>p.carteira).filter(Boolean),...(ME&&ME.carteira?[ME.carteira]:[])]);
   const nomes=ORDEM.filter(n=>todas.has(n)).concat([...todas].filter(n=>!ORDEM.includes(n)).sort());
   D=nomes.map(n=>({n,r:by[n]||[]}));
@@ -237,7 +238,7 @@ function draw(){
   if(HOJE||PAIN){$("kpis").innerHTML="";$("chips").innerHTML="";list();return}
   $("kpis").innerHTML=`<div class="k"><small>Clientes</small><b>${R.length}</b><div class="abc"><span>Diamante ${n("Diamante")}</span><span>Platina ${n("Platina")}</span><span>Ouro ${n("Ouro")}</span><span>Prata ${n("Prata")}</span></div></div><div class="k"><small>Faturamento (jan/25 a nov/26)</small><b>${money(tot)}</b></div><div class="k att" data-att="1" role="button" tabindex="0"><small>Pedem atenção</small><b>${att}</b><small>clientes Diamante ou Platina sem comprar</small></div>`;
   if(f==="outros"&&!R.some(OUT))f="todos";
-  $("chips").innerHTML=(R.some(OUT)?FL.concat([["outros","De outros vendedores"]]):FL).map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-f="${k}">${t}</button>`).join("")+`<input type="search" id="q" placeholder="Buscar cliente" value="${esc(q)}" aria-label="Buscar cliente"><select id="s" aria-label="Ordenar"><option value="prio">Mais urgentes primeiro</option><option value="val">Maior faturamento</option><option value="rec">Compra mais recente</option></select>`;
+  $("chips").innerHTML=(R.some(OUT)?FL.concat([["outros","De outros vendedores"]]):FL).map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-f="${k}">${t}</button>`).join("")+`<input type="search" id="q" placeholder="Buscar cliente" value="${esc(q)}" aria-label="Buscar cliente"><select id="s" aria-label="Ordenar"><option value="prio">Mais urgentes primeiro</option><option value="val">Maior faturamento</option><option value="rec">Compra mais recente</option></select><button class="lk" data-xls="lista" title="Baixar em planilha (Excel) os clientes que estão na lista, respeitando filtro e busca" style="margin-left:0">⬇ Planilha (<span id="xlsn">0</span>)</button>${ME&&ME.admin&&D.length>1?`<button class="lk" data-xls="todas" title="Baixar todas as carteiras em uma planilha, com uma aba por carteira" style="margin-left:0">⬇ Todas as carteiras</button>`:""}`;
   $("s").value=s;
   list();
 }
@@ -263,6 +264,7 @@ function list(){
   }
   const L=atual();
   L.sort(f==="ret"?(a,b)=>retorno(a).localeCompare(retorno(b)):s==="val"?(a,b)=>b[5]-a[5]:s==="rec"?(a,b)=>(a[10]??99)-(b[10]??99):(a,b)=>a[3]-b[3]||b[5]-a[5]);
+  const xn=$("xlsn");if(xn)xn.textContent=L.length;
   const bulk=ME&&ME.admin&&L.length&&D.length>1?`<li class="bulk">Transferir os <b>${L.length}</b> clientes listados para <select data-bdest aria-label="Carteira de destino">${destOpts(D[v].n,BDEST)}</select><button class="lk" data-bulk="1">Transferir</button></li>`:"";
   $("list").innerHTML=L.length?bulk+L.map(rowHtml).join(""):D[v].r.length?'<li class="empty">Nenhum cliente neste filtro. Limpe a busca ou escolha “Todos”.</li>':'<li class="empty">Esta carteira ainda não tem clientes. Quem administra pode transferir clientes para ela.</li>';
 }
@@ -275,7 +277,7 @@ function painelHtml(){
   const soma=k=>linhas.reduce((a,l)=>a+l[k],0);
   const aut=PERFIS.map(p=>{const m=todas.filter(o=>o.autor_id===p.id),pp=m.filter(o=>new Date(o.criado_em).getTime()>=lim);return{nome:p.nome,n:pp.length,dist:new Set(pp.map(o=>o.cliente_id)).size,ult:m.length?Math.floor((Date.now()-Math.max(...m.map(o=>new Date(o.criado_em).getTime())))/864e5):null}}).sort((a,b)=>b.n-a.n);
   const ultTxt=d=>d===null?"nunca":d===0?"hoje":d===1?"ontem":"há "+d+" dias";
-  return`<li class="pn"><div class="fm" style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" aria-pressed="${PER===7}" data-per="7">Últimos 7 dias</button><button class="chip" aria-pressed="${PER===30}" data-per="30">Últimos 30 dias</button></div>
+  return`<li class="pn"><div class="fm" style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" aria-pressed="${PER===7}" data-per="7">Últimos 7 dias</button><button class="chip" aria-pressed="${PER===30}" data-per="30">Últimos 30 dias</button><button class="lk" data-xls="todas" style="margin-left:auto">⬇ Todas as carteiras (planilha)</button></div>
 <h3>Por carteira</h3><div class="tw"><table><thead><tr><th>Carteira</th><th>Clientes</th><th>Contatos no período</th><th>Clientes contatados</th><th>Diamante/Platina sem contato 30+ dias</th><th>Retornos atrasados</th></tr></thead><tbody>${linhas.map(l=>`<tr><td><button class="go" data-go="${esc(l.n)}">${esc(l.n)}</button></td><td>${l.cl}</td><td>${l.ob}</td><td>${l.dist}</td><td class="${l.dp?"zero":""}">${l.dp}</td><td class="${l.at?"zero":""}">${l.at}</td></tr>`).join("")}</tbody><tfoot><tr><td>Total</td><td>${soma("cl")}</td><td>${soma("ob")}</td><td>${soma("dist")}</td><td>${soma("dp")}</td><td>${soma("at")}</td></tr></tfoot></table></div>
 <h3>Quem registrou contatos</h3><div class="tw"><table><thead><tr><th>Pessoa</th><th>Contatos no período</th><th>Clientes diferentes</th><th>Último registro</th></tr></thead><tbody>${aut.map(a=>`<tr><td>${esc(a.nome)}</td><td class="${a.n?"":"zero"}">${a.n}</td><td>${a.dist}</td><td>${ultTxt(a.ult)}</td></tr>`).join("")}</tbody></table></div>
 <p class="ref" style="margin:10px 0 0">Conta só observações de contato; transferências de carteira não entram. “Sem contato” inclui clientes que nunca tiveram observação.</p></li>`;
@@ -298,9 +300,48 @@ async function transferir(rows,dest){
   }catch(err){alert("Não foi possível transferir"+(feitos.length?" tudo (já foram transferidos "+feitos.length+")":"")+": "+err.message)}
   if(feitos.length){
     const set=new Set(feitos),src=D[v],dst=D.find(d=>d.n===dest),mov=src.r.filter(r=>set.has(r.id));
+    mov.forEach(r=>{r[16]=r[16]||de});
     src.r=src.r.filter(r=>!set.has(r.id));dst.r.push(...mov);
   }
   draw();
+}
+const serial=d=>Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5)+25569;
+const fmtDataCurta=x=>new Date(x).toLocaleDateString("pt-BR");
+function linhaXls(r,cart){
+  const tr=(OBS[r.id]||[]).filter(ehTransf);
+  let origem=r[16]||"";
+  if(!origem&&tr.length){const m=tr[tr.length-1].texto.match(/da carteira (.+?) para (.+?) por /);if(m)origem=m[1]}
+  const obsT=origem&&origem!==cart?`Era da carteira ${origem} e veio para ${cart}`+(tr.length?` (transferido em ${fmtDataCurta(tr[0].criado_em)} por ${tr[0].autor_nome})`:""):"";
+  const ph=r[8]?r[8].split("  |  "):[],em=r[9]?r[9].split("; "):[],u=ultObs(r),dd=diasSem(r),rt=retorno(r);
+  return{"Carteira atual":cart,"Carteira de origem":origem||cart,"Observação":obsT,"Cliente":r[0],"Contato":r[7],
+    "Telefone 1":ph[0]||"","Telefone 2":ph[1]||"","Telefone 3":ph[2]||"","E-mail 1":em[0]||"","E-mail 2":em[1]||"","E-mail 3":em[2]||"",
+    "Classe":r[1],"Status":r[2],"Prioridade":["","Crítica","Alta","Média","Normal"][r[3]]||"","Última compra":r[4]||"","Meses sem comprar":r[10]??"",
+    "Faturamento jan/25 a nov/26":r[5],"Faturamento 12 meses (nov/25 a out/26)":r[12]??"","Meses com compra":r[6],"Vendedor no relatório":r[11]||"",
+    "Último contato":u?serial(new Date(u.criado_em)):"","Dias sem contato":dd===null?"":dd,"Resultado do último contato":u?(u.resultado||""):"","Última observação":u?u.texto:"",
+    "Retorno combinado":rt?serial(new Date(rt+"T12:00:00")):"","Contato da base antiga":r[13]?"Sim":""};
+}
+function addSheet(wb,nome,linhas){
+  const cols=Object.keys(linhas[0]||{"Cliente":""});
+  const ws=XLSX.utils.json_to_sheet(linhas.length?linhas:[{"Cliente":""}]);
+  ws["!cols"]=cols.map(c=>({wch:Math.min(48,Math.max(c.length+2,...linhas.slice(0,300).map(l=>String(l[c]??"").length+2)))}));
+  ws["!autofilter"]={ref:ws["!ref"]};
+  const rg=XLSX.utils.decode_range(ws["!ref"]);
+  cols.forEach((c,ci)=>{const z=/^Faturamento/.test(c)?"#,##0.00":(c==="Último contato"||c==="Retorno combinado")?"dd/mm/yyyy":null;if(!z)return;for(let R=1;R<=rg.e.r;R++){const cell=ws[XLSX.utils.encode_cell({r:R,c:ci})];if(cell&&cell.t==="n")cell.z=z}});
+  XLSX.utils.book_append_sheet(wb,ws,nome.replace(/[\\/\?\*\[\]:]/g," ").slice(0,31));
+}
+function baixar(escopo){
+  if(typeof XLSX==="undefined"){alert("Não foi possível carregar o gerador de planilha. Confira a internet e recarregue a página.");return}
+  const dia=hojeStr(),wb=XLSX.utils.book_new();
+  if(escopo==="todas"){
+    addSheet(wb,"Todas",D.flatMap(d=>d.r.map(r=>linhaXls(r,d.n))));
+    D.forEach(d=>addSheet(wb,d.n,d.r.map(r=>linhaXls(r,d.n))));
+    XLSX.writeFile(wb,`Carteiras_todas_${dia}.xlsx`);
+  }else{
+    const L=atual();
+    if(!L.length){alert("Não há clientes para baixar neste filtro.");return}
+    addSheet(wb,D[v].n,L.map(r=>linhaXls(r,D[v].n)));
+    XLSX.writeFile(wb,`Carteira_${D[v].n}${f!=="todos"||q?"_filtrada":""}_${dia}.xlsx`);
+  }
 }
 async function salvarContato(ed,r){
   const g=n=>ed.querySelector(`[data-e="${n}"]`).value.trim(),msg=ed.querySelector("[data-emsg]"),btn=ed.querySelector("[data-esave]");
@@ -318,6 +359,8 @@ document.addEventListener("click",async e=>{
   if(e.target.closest("#bsair")){sair();return}
   if(e.target.closest("#bsenha")){$("np1").value="";$("np2").value="";$("pmsg").textContent="";$("dlg").showModal();return}
   if(e.target.closest("#pcancel")){$("dlg").close();return}
+  const xl=e.target.closest("[data-xls]");
+  if(xl){baixar(xl.dataset.xls);return}
   const tr=e.target.closest(".trf");
   if(tr){
     if(e.target.closest("[data-trf]")){const dest=tr.querySelector("[data-tdest]").value;if(!dest){alert("Escolha a carteira de destino.");return}await transferir([rowOf(tr)],dest)}
