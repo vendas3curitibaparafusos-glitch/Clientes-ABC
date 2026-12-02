@@ -110,6 +110,7 @@ li.pn{list-style:none}
 .pn tfoot td{font-weight:700}
 .pn .go{border:0;background:none;color:var(--acc);font:inherit;font-weight:600;cursor:pointer;padding:0;text-decoration:underline}
 .pn .zero{color:var(--bad);font-weight:600}
+.sc2{border:1px solid var(--line);border-radius:5px;padding:0 6px}
 .vd{background:#CFEFD5;color:#15481F;border-radius:5px;padding:0 6px;font-weight:600}
 .c-Novo{background:#CFEFD5;color:#15481F;border-color:#9AD3A4}
 .ad{background:#D8E8FF;color:#0E3A73;border-radius:5px;padding:0 6px;font-weight:600}
@@ -170,10 +171,16 @@ const full=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const fmtData=d=>new Date(d).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
 const since=n=>n===null?"sem compras":n===0?"comprou em "+(CFG.mes_ref||"este mês"):"há "+n+(n>1?" meses":" mês");
 let sb=null;try{if(!SUPABASE_URL.startsWith("COLE"))sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){}
-let ME=null,CFG={},D=[],OBS={},v=0,f="todos",q="",s="prio",lastObs=0,HOJE=false,EDITK=null,PAIN=false,PER=7,PERFIS=[],BDEST="";
+let ME=null,CFG={},D=[],OBS={},v=0,f="todos",q="",s="prio",lastObs=0,HOJE=false,EDITK=null,PAIN=false,PER=7,PERFIS=[],BDEST="",RF="",PF="",UF=false;
 const OPEN=new Set(),DR={};
 const OUT=r=>r[11];
 const HJ={prio:5,tempo:5,recente:7};  // lista de hoje: 5 para recuperar + 5 sem contato; some por 7 dias após um contato
+const resOk=r=>{
+  if(!RF&&!PF)return true;
+  const lim=PF==="hoje"?new Date().setHours(0,0,0,0):PF?Date.now()-(+PF)*864e5:0;
+  const os=(OBS[r.id]||[]).filter(h=>!ehTransf(h)),cand=UF?(os.length?[os[0]]:[]):os;
+  return cand.some(h=>(!RF||(RF==="__sem"?!h.resultado:h.resultado===RF))&&(!PF||new Date(h.criado_em).getTime()>=lim));
+};
 const ehTransf=h=>h.resultado==="Transferência";
 const ultObs=r=>(OBS[r.id]||[]).find(h=>!ehTransf(h))||null;
 const diasSem=r=>{const h=ultObs(r);return h?Math.floor((Date.now()-new Date(h.criado_em).getTime())/864e5):null};
@@ -267,23 +274,23 @@ function draw(){
   if(f==="outros"&&!R.some(OUT))f="todos";
   if(f==="novo"&&!R.some(r=>r[19]))f="todos";
   if(f==="vendeu"&&!R.some(r=>vendas(r).n))f="todos";
-  $("chips").innerHTML=FL.concat(R.some(OUT)?[["outros","De outros vendedores"]]:[],R.some(r=>r[19])?[["novo","Adicionados por vendedor"]]:[],R.some(r=>vendas(r).n)?[["vendeu","Pedido fechado"]]:[]).map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-f="${k}">${t}</button>`).join("")+`<input type="search" id="q" placeholder="Buscar cliente" value="${esc(q)}" aria-label="Buscar cliente"><select id="s" aria-label="Ordenar"><option value="prio">Mais urgentes primeiro</option><option value="val">Maior faturamento</option><option value="rec">Compra mais recente</option></select><button class="lk" data-novo="1" title="Adicionar um cliente que ainda não está na sua carteira" style="margin-left:0">➕ Novo cliente</button><button class="lk" data-xls="lista" title="Baixar em planilha (Excel) os clientes que estão na lista, respeitando filtro e busca" style="margin-left:0">⬇ Planilha (<span id="xlsn">0</span>)</button>${ME&&ME.admin&&D.length>1?`<button class="lk" data-xls="todas" title="Baixar todas as carteiras em uma planilha, com uma aba por carteira" style="margin-left:0">⬇ Todas as carteiras</button>`:""}`;
-  $("s").value=s;
+  $("chips").innerHTML=FL.concat(R.some(OUT)?[["outros","De outros vendedores"]]:[],R.some(r=>r[19])?[["novo","Adicionados por vendedor"]]:[],R.some(r=>vendas(r).n)?[["vendeu","Pedido fechado"]]:[]).map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-f="${k}">${t}</button>`).join("")+`<input type="search" id="q" placeholder="Buscar cliente" value="${esc(q)}" aria-label="Buscar cliente"><select id="s" aria-label="Ordenar"><option value="prio">Mais urgentes primeiro</option><option value="val">Maior faturamento</option><option value="rec">Compra mais recente</option></select><select id="frs" aria-label="Filtrar pelo resultado do contato"><option value="">Resultado do contato: todos</option>${RES.map(o=>`<option>${o}</option>`).join("")}<option value="__sem">Sem resultado (observações antigas)</option></select><select id="fper" aria-label="Período do contato"><option value="">Qualquer data</option><option value="hoje">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select><label class="rl"><input type="checkbox" id="fult"> só o último contato</label><button class="lk" data-novo="1" title="Adicionar um cliente que ainda não está na sua carteira" style="margin-left:0">➕ Novo cliente</button><button class="lk" data-xls="lista" title="Baixar em planilha (Excel) os clientes que estão na lista, respeitando filtro e busca" style="margin-left:0">⬇ Planilha (<span id="xlsn">0</span>)</button>${ME&&ME.admin&&D.length>1?`<button class="lk" data-xls="todas" title="Baixar todas as carteiras em uma planilha, com uma aba por carteira" style="margin-left:0">⬇ Todas as carteiras</button>`:""}`;
+  $("s").value=s;$("frs").value=RF;$("fper").value=PF;$("fult").checked=UF;
   list();
 }
 function rowHtml(r){
   const ph=r[8]?r[8].split("  |  "):[],em=r[9]?r[9].split("; "):[];
   const k=key(r),hs=OBS[r.id]||[],dd=diasSem(r);
-  return`<li class="row ${r[2]}${OPEN.has(k)?" open":""}" data-k="${esc(k)}"><div><div class="nm">${esc(r[0])}</div><div class="sub"><span class="cl c-${esc(r[1])}" title="${esc(CTIP[r[1]]||"")}">${esc(r[1])}</span><span class="st">${r[2]}</span>${r[11]?`<span class="ov" title="Cliente do vendedor ${esc(r[11])}">👤 ${esc(r[11].split(" ")[0])}</span>`:""}${r[3]<=2?'<span class="cr">'+(r[3]===1?"Crítica":"Alta")+"</span>":""}${hs.length?`<span class="nb">📝 ${hs.length}</span>`:""}<span class="sc ${corDias(dd)}" title="Pela última observação de contato registrada">${rotDias(dd)}</span>${rtHtml(r)}${vdHtml(r)}${r[19]?`<span class="ad" title="Adicionado manualmente em ${esc(r[20]?fmtData(r[20]):"")}. Não veio da planilha.">➕ Adicionado por ${esc(r[19])}</span>`:""}<span>${r[4]?"última compra "+r[4]+", ":""}${since(r[10])}</span></div></div>
+  return`<li class="row ${r[2]}${OPEN.has(k)?" open":""}" data-k="${esc(k)}"><div><div class="nm">${esc(r[0])}</div><div class="sub"><span class="cl c-${esc(r[1])}" title="${esc(CTIP[r[1]]||"")}">${esc(r[1])}</span><span class="st">${r[2]}</span>${r[11]?`<span class="ov" title="Cliente do vendedor ${esc(r[11])}">👤 ${esc(r[11].split(" ")[0])}</span>`:""}${r[3]<=2?'<span class="cr">'+(r[3]===1?"Crítica":"Alta")+"</span>":""}${hs.length?`<span class="nb">📝 ${hs.length}</span>`:""}<span class="sc ${corDias(dd)}" title="Pela última observação de contato registrada">${rotDias(dd)}</span>${dd!==null&&ultObs(r).resultado?`<span class="sc2" title="Resultado do último contato">${esc(ultObs(r).resultado)}</span>`:""}${rtHtml(r)}${vdHtml(r)}${r[19]?`<span class="ad" title="Adicionado manualmente em ${esc(r[20]?fmtData(r[20]):"")}. Não veio da planilha.">➕ Adicionado por ${esc(r[19])}</span>`:""}<span>${r[4]?"última compra "+r[4]+", ":""}${since(r[10])}</span></div></div>
 <div class="right"><span class="mc" title="Meses com compra no período">${r[6]} ${r[6]===1?"mês":"meses"} c/ compra</span><div class="val">${money(r[5])}</div><div class="act">${ph[0]?`<a href="tel:${ph[0].replace(/\D/g,"")}" title="${esc(ph[0])}" aria-label="Ligar">📞</a>`:""}${em[0]?`<a href="mailto:${esc(em[0])}" title="${esc(em[0])}" aria-label="Enviar e-mail">✉️</a>`:""}</div></div>
 <div class="det">${r[17]?`<p><b>Código no sistema:</b> ${esc(r[17])}</p>`:""}${r[18]?`<p><b>CNPJ/CPF:</b> ${esc(r[18])}</p>`:""}${r[19]?`<p style="color:var(--mut);font-size:13px">Cliente adicionado manualmente por ${esc(r[19])}${r[20]?" em "+esc(fmtData(r[20])):""}. Não veio da planilha da curva ABC: confira os dados no sistema.</p>`:""}<p><b>Faturamento jan/25 a nov/26:</b> ${full(r[5])}</p><p><b>Últimos 12 meses fechados (nov/25 a out/26):</b> ${r[12]!=null?full(r[12]):"sem faturamento na janela"}</p>${r[7]?`<p><b>Contato:</b> ${esc(r[7])}</p>`:""}<p><b>Telefone:</b> ${ph.length?ph.map(p=>`<a href="tel:${p.replace(/\D/g,"")}">${esc(p)}</a>`).join(" &nbsp; "):"não cadastrado"}</p><p><b>E-mail:</b> ${em.length?em.map(e=>`<a href="mailto:${esc(e)}">${esc(e)}</a>`).join("; "):"não cadastrado"}</p>${r[13]?`<p style="color:var(--mut);font-size:13px">Contato (ou parte dele) vindo da base antiga: confirme antes de usar.</p>`:""}${r[15]?`<p style="color:var(--mut);font-size:13px">Contato corrigido por ${esc(r[14]||"—")} em ${esc(fmtData(r[15]))}.</p>`:""}
 <div class="edt">${EDITK===k?`<label>Contato (nome)<input data-e="contato" value="${esc(r[7])}"></label><label>Telefones (separe por vírgula)<input data-e="telefones" value="${esc(ph.join(", "))}"></label><label>E-mails (separe por vírgula)<input data-e="emails" value="${esc(em.join(", "))}"></label><p class="err" data-emsg></p><div class="fm"><button class="lk" data-ecancel="1">Cancelar</button><button class="sv" data-esave="1">Salvar correção</button></div>`:`<button class="lk" data-edit="1" style="margin-left:0">✏️ Corrigir contato</button>`}</div>
 ${trfHtml(r)}<div class="nota"><h3>Observações do contato</h3>${hs.length?`<div class="hist">${hs.map(h=>`<div class="hi"><small><span>${esc(h.autor_nome)} · ${esc(fmtData(h.criado_em))}${h.resultado?` · <span class="rs">${esc(h.resultado)}</span>`:""}${h.valor_pedido!=null?` · <span class="rs">💰 ${esc(full(Number(h.valor_pedido)))}</span>`:""}${h.retorno_em?` · <span class="rs">↩ retorno ${esc(fmtDia(h.retorno_em))}</span>`:""}</span>${(ME&&(ME.admin||h.autor_id===ME.id))?`<button class="dl" data-del="${h.id}" aria-label="Apagar observação" title="Apagar">✕</button>`:""}</small><p>${esc(h.texto)}</p></div>`).join("")}</div>`:""}
 <textarea placeholder="Como foi o contato? Ex.: falei com o comprador, vai passar a lista de itens na sexta…" aria-label="Observação do contato">${esc(DR[k]?.t||"")}</textarea>
-<div class="fm"><select aria-label="Resultado do contato"><option value="">Resultado (opcional)</option>${RES.map(o=>`<option${DR[k]?.r===o?" selected":""}>${o}</option>`).join("")}</select><label class="rl"${DR[k]?.r==="Pedido fechado"?"":" hidden"}>Valor do pedido (R$) <input type="text" inputmode="decimal" data-valor placeholder="ex.: 1.104,26" value="${esc(DR[k]?.vl||"")}"></label><label class="rl">Retornar em <input type="date" data-ret min="${hojeStr()}" value="${esc(DR[k]?.d||"")}"></label><button class="sv" data-save="1"${DR[k]?.t?.trim()?"":" disabled"}>Salvar observação</button></div>
+<div class="fm"><select aria-label="Resultado do contato"><option value="">Escolha o resultado do contato…</option>${RES.map(o=>`<option${DR[k]?.r===o?" selected":""}>${o}</option>`).join("")}</select><label class="rl"${DR[k]?.r==="Pedido fechado"?"":" hidden"}>Valor do pedido (R$) <input type="text" inputmode="decimal" data-valor placeholder="ex.: 1.104,26" value="${esc(DR[k]?.vl||"")}"></label><label class="rl">Retornar em <input type="date" data-ret min="${hojeStr()}" value="${esc(DR[k]?.d||"")}"></label><button class="sv" data-save="1"${DR[k]?.t?.trim()&&DR[k]?.r?"":" disabled"}>Salvar observação</button></div>
 <div class="ms">Todos que têm acesso a este cliente veem as observações.</div></div></div></li>`;
 }
-function atual(){return D[v].r.filter(r=>match(r)&&(r[0]+" "+(r[11]||"")).toLowerCase().includes(q.toLowerCase()))}
+function atual(){return D[v].r.filter(r=>match(r)&&resOk(r)&&(r[0]+" "+(r[11]||"")).toLowerCase().includes(q.toLowerCase()))}
 function list(){
   if(PAIN){$("list").innerHTML=painelHtml();return}
   if(HOJE){
@@ -369,7 +376,7 @@ function baixar(escopo){
     const L=atual();
     if(!L.length){alert("Não há clientes para baixar neste filtro.");return}
     addSheet(wb,D[v].n,L.map(r=>linhaXls(r,D[v].n)));
-    XLSX.writeFile(wb,`Carteira_${D[v].n}${f!=="todos"||q?"_filtrada":""}_${dia}.xlsx`);
+    XLSX.writeFile(wb,`Carteira_${D[v].n}${f!=="todos"||q||RF||PF?"_filtrada":""}_${dia}.xlsx`);
   }
 }
 function abrirNovo(){
@@ -439,6 +446,7 @@ document.addEventListener("click",async e=>{
     if(e.target.closest("[data-save]")){
       const btn=e.target.closest("[data-save]"),li=nt.closest(".row"),t=li.querySelector("textarea").value.trim(),rs=li.querySelector(".nota select").value;
       if(!t)return;
+      if(!rs){alert("Escolha o resultado do contato antes de salvar.");return}
       btn.disabled=true;
       const rd=li.querySelector(".nota [data-ret]").value,ob={cliente_id:r.id,texto:t,resultado:rs||null};if(rd)ob.retorno_em=rd;
       if(rs==="Pedido fechado"){const vv=parseValor(li.querySelector(".nota [data-valor]").value);if(!(vv>0)){alert("Informe o valor do pedido fechado, por exemplo 1.104,26.");btn.disabled=false;return}ob.valor_pedido=vv}
@@ -468,10 +476,10 @@ document.addEventListener("input",e=>{
   if(e.target.id==="q"){q=e.target.value;list()}
   else if(e.target.closest(".nota")){
     const nt=e.target.closest(".nota"),k=key(rowOf(nt)),t=nt.querySelector("textarea").value,r=nt.querySelector("select").value;
-    DR[k]={t,r,d:nt.querySelector("[data-ret]").value,vl:nt.querySelector("[data-valor]").value};nt.querySelector("[data-save]").disabled=!t.trim();
+    DR[k]={t,r,d:nt.querySelector("[data-ret]").value,vl:nt.querySelector("[data-valor]").value};nt.querySelector("[data-save]").disabled=!(t.trim()&&r);
   }
 });
-document.addEventListener("change",e=>{if(e.target.id==="s"){s=e.target.value;list()}else if(e.target.closest(".nota")){const nt=e.target.closest(".nota"),k=key(rowOf(nt));DR[k]={t:nt.querySelector("textarea").value,r:nt.querySelector("select").value,d:nt.querySelector("[data-ret]").value,vl:nt.querySelector("[data-valor]").value};nt.querySelector("[data-valor]").closest("label").hidden=nt.querySelector("select").value!=="Pedido fechado"}else if(e.target.hasAttribute&&e.target.hasAttribute("data-bdest"))BDEST=e.target.value});
+document.addEventListener("change",e=>{if(e.target.id==="s"){s=e.target.value;list()}else if(e.target.id==="frs"){RF=e.target.value;list()}else if(e.target.id==="fper"){PF=e.target.value;list()}else if(e.target.id==="fult"){UF=e.target.checked;list()}else if(e.target.closest(".nota")){const nt=e.target.closest(".nota"),k=key(rowOf(nt));DR[k]={t:nt.querySelector("textarea").value,r:nt.querySelector("select").value,d:nt.querySelector("[data-ret]").value,vl:nt.querySelector("[data-valor]").value};nt.querySelector("[data-valor]").closest("label").hidden=nt.querySelector("select").value!=="Pedido fechado";nt.querySelector("[data-save]").disabled=!(nt.querySelector("textarea").value.trim()&&nt.querySelector("select").value)}else if(e.target.hasAttribute&&e.target.hasAttribute("data-bdest"))BDEST=e.target.value});
 document.addEventListener("visibilitychange",async()=>{
   if(document.visibilityState!=="visible"||!ME||Date.now()-lastObs<30000)return;
   try{setObs(await carregarObs());draw()}catch(e){}
