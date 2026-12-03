@@ -110,6 +110,11 @@ li.pn{list-style:none}
 .pn tfoot td{font-weight:700}
 .pn .go{border:0;background:none;color:var(--acc);font:inherit;font-weight:600;cursor:pointer;padding:0;text-decoration:underline}
 .pn .zero{color:var(--bad);font-weight:600}
+.aviso{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:#F8C9C4;color:#6B1A12;border-radius:10px;padding:10px 14px;margin:0 0 10px;font-weight:600}
+.aviso.hj{background:#FBE7B0;color:#5A4200}
+.aviso .lk{margin-left:0;color:inherit;background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.2)}
+.bdg{background:#C62828;color:#fff;border-radius:999px;padding:0 7px;font-size:12px;margin-left:6px}
+.cd{font-weight:400;font-size:12px;color:var(--mut);margin-left:6px}
 .sc2{border:1px solid var(--line);border-radius:5px;padding:0 6px}
 .vd{background:#CFEFD5;color:#15481F;border-radius:5px;padding:0 6px;font-weight:600}
 .c-Novo{background:#CFEFD5;color:#15481F;border-color:#9AD3A4}
@@ -130,6 +135,7 @@ dialog#dnovo{width:min(94vw,440px)}
 <p id="lmsg" class="err" role="alert"></p><button class="sv big" id="lb">Entrar</button></form></div></section>
 <section id="app" hidden>
 <div class="top"><span id="quem"></span><span><button class="lk" id="bsenha">Trocar senha</button><button class="lk" id="bsair">Sair</button></span></div>
+<div id="aviso" class="aviso" hidden role="status"></div>
 <h1>Carteira de clientes</h1><p class="ref" id="ref"></p>
 <div class="tabs" id="tabs"></div>
 <div class="kpis" id="kpis"></div>
@@ -255,7 +261,7 @@ async function entrar(ev){
   if(error){$("lmsg").textContent="Usuário ou senha incorretos.";return}
   $("lp").value="";iniciar();
 }
-async function sair(){if(sb)await sb.auth.signOut();ME=null;D=[];OBS={};OPEN.clear();setView("login")}
+async function sair(){document.title="Carteira de clientes";if(sb)await sb.auth.signOut();ME=null;D=[];OBS={};OPEN.clear();setView("login")}
 async function salvarSenha(ev){
   ev.preventDefault();
   const a=$("np1").value,b=$("np2").value,m=$("pmsg");
@@ -265,23 +271,63 @@ async function salvarSenha(ev){
   if(error){m.textContent="Não foi possível trocar a senha: "+error.message;return}
   $("dlg").close();alert("Senha alterada.");
 }
+function meusRetornos(){
+  const h=hojeStr(),o={a:0,h:0,eq:0,porTab:{}};
+  D.forEach((d,i)=>d.r.forEach(r=>{
+    const x=retorno(r);if(!x||x>h)return;
+    if(x<h)o.eq++;
+    const u=ultObs(r);
+    if(!(ME&&(d.n===ME.carteira||(u&&u.autor_id===ME.id))))return;
+    if(x<h)o.a++;else o.h++;
+    o.porTab[i]=(o.porTab[i]||0)+1;
+  }));
+  return o;
+}
+function notificar(m,tot){
+  try{
+    if(!tot||!("Notification" in window)||Notification.permission!=="granted")return;
+    const k="av_"+ME.id,val=hojeStr()+":"+m.a+":"+m.h;
+    if(localStorage.getItem(k)===val)return;
+    localStorage.setItem(k,val);
+    new Notification("Carteira de clientes",{body:m.a?m.a+" retorno(s) atrasado(s) e "+m.h+" para hoje.":m.h+" retorno(s) combinado(s) para hoje.",tag:"retornos"});
+  }catch(e){}
+}
+function avisos(){
+  const el=$("aviso");if(!el||!ME)return;
+  const m=meusRetornos(),tot=m.a+m.h;
+  document.title=(tot?"("+tot+") ":"")+"Carteira de clientes";
+  if(!tot&&!(ME.admin&&m.eq)){el.hidden=true;el.innerHTML="";return}
+  const pl=(n,s,p)=>n+" "+(n===1?s:p);
+  let txt;
+  if(m.a)txt="⚠ Você tem "+pl(m.a,"retorno atrasado","retornos atrasados")+(m.h?" e "+m.h+" para hoje":"")+".";
+  else if(m.h)txt="🔔 Você tem "+pl(m.h,"retorno combinado para hoje","retornos combinados para hoje")+".";
+  else txt="Nenhum retorno seu pendente.";
+  if(ME.admin&&m.eq)txt+=" Na equipe: "+pl(m.eq,"retorno atrasado","retornos atrasados")+".";
+  const perm=("Notification" in window)?Notification.permission:"unsupported";
+  el.className="aviso"+(m.a||(ME.admin&&m.eq&&!tot)?"":" hj");
+  el.innerHTML=`<span>${esc(txt)}</span>${tot?`<button class="lk" data-avisover="1">Ver retornos</button>`:""}${ME.admin&&m.eq?`<button class="lk" data-avisopain="1">Ver painel</button>`:""}${perm==="default"?`<button class="lk" data-avisoon="1">🔔 Ativar avisos neste aparelho</button>`:""}`;
+  el.hidden=false;
+  notificar(m,tot);
+}
 function match(r){return f==="todos"||(f==="sem30"&&sem30(r))||(f==="ret"&&retorno(r))||(f==="novo"&&r[19])||(f==="vendeu"&&vendas(r).n)||(f==="outros"&&OUT(r))||(f==="att"&&r[3]<=2)||f===r[1]||f===r[2]}
 function draw(){
   const R=D[v].r,tot=R.reduce((a,r)=>a+r[5],0),n=k=>R.filter(r=>r[1]===k).length,att=R.filter(r=>r[3]<=2).length,V=R.reduce((a,r)=>{const x=vendas(r);return{n:a.n+x.n,v:a.v+x.v}},{n:0,v:0});
-  $("tabs").innerHTML=`<button class="tab" aria-pressed="${HOJE}" data-hoje="1">📞 Lista de hoje</button>`+(ME&&ME.admin?`<button class="tab" aria-pressed="${PAIN}" data-pain="1">📊 Painel</button>`:"")+(D.length>1?D.map((d,i)=>`<button class="tab" aria-pressed="${i===v}" data-v="${i}">${esc(d.n)}</button>`).join(""):"");
+  const nd=D[v].r.filter(r=>{const x=retorno(r);return x&&x<=hojeStr()}).length;
+  $("tabs").innerHTML=`<button class="tab" aria-pressed="${HOJE}" data-hoje="1">📞 Lista de hoje${nd?`<span class="bdg" title="Retornos para hoje ou atrasados nesta carteira">${nd}</span>`:""}</button>`+(ME&&ME.admin?`<button class="tab" aria-pressed="${PAIN}" data-pain="1">📊 Painel</button>`:"")+(D.length>1?D.map((d,i)=>`<button class="tab" aria-pressed="${i===v}" data-v="${i}">${esc(d.n)}</button>`).join(""):"");
+  avisos();
   if(HOJE||PAIN){$("kpis").innerHTML="";$("chips").innerHTML="";list();return}
   $("kpis").innerHTML=`<div class="k"><small>Clientes</small><b>${R.length}</b><div class="abc"><span>Diamante ${n("Diamante")}</span><span>Platina ${n("Platina")}</span><span>Ouro ${n("Ouro")}</span><span>Prata ${n("Prata")}</span>${n("Novo")?`<span>Novo ${n("Novo")}</span>`:""}</div></div><div class="k"><small>Faturamento (jan/25 a nov/26)</small><b>${money(tot)}</b></div><div class="k att" data-att="1" role="button" tabindex="0"><small>Pedem atenção</small><b>${att}</b><small>clientes Diamante ou Platina sem comprar</small></div>${V.n?`<div class="k"><small>Pedidos fechados</small><b>${V.v>0?full(V.v):V.n}</b><small>${V.n} pedido${V.n>1?"s":""} registrado${V.n>1?"s":""} nas observações</small></div>`:""}`;
   if(f==="outros"&&!R.some(OUT))f="todos";
   if(f==="novo"&&!R.some(r=>r[19]))f="todos";
   if(f==="vendeu"&&!R.some(r=>vendas(r).n))f="todos";
-  $("chips").innerHTML=FL.concat(R.some(OUT)?[["outros","De outros vendedores"]]:[],R.some(r=>r[19])?[["novo","Adicionados por vendedor"]]:[],R.some(r=>vendas(r).n)?[["vendeu","Pedido fechado"]]:[]).map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-f="${k}">${t}</button>`).join("")+`<input type="search" id="q" placeholder="Buscar cliente" value="${esc(q)}" aria-label="Buscar cliente"><select id="s" aria-label="Ordenar"><option value="prio">Mais urgentes primeiro</option><option value="val">Maior faturamento</option><option value="rec">Compra mais recente</option></select><select id="frs" aria-label="Filtrar pelo resultado do contato"><option value="">Resultado do contato: todos</option>${RES.map(o=>`<option>${o}</option>`).join("")}<option value="__sem">Sem resultado (observações antigas)</option></select><select id="fper" aria-label="Período do contato"><option value="">Qualquer data</option><option value="hoje">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select><label class="rl"><input type="checkbox" id="fult"> só o último contato</label><button class="lk" data-novo="1" title="Adicionar um cliente que ainda não está na sua carteira" style="margin-left:0">➕ Novo cliente</button><button class="lk" data-xls="lista" title="Baixar em planilha (Excel) os clientes que estão na lista, respeitando filtro e busca" style="margin-left:0">⬇ Planilha (<span id="xlsn">0</span>)</button>${ME&&ME.admin&&D.length>1?`<button class="lk" data-xls="todas" title="Baixar todas as carteiras em uma planilha, com uma aba por carteira" style="margin-left:0">⬇ Todas as carteiras</button>`:""}`;
+  $("chips").innerHTML=FL.concat(R.some(OUT)?[["outros","De outros vendedores"]]:[],R.some(r=>r[19])?[["novo","Adicionados por vendedor"]]:[],R.some(r=>vendas(r).n)?[["vendeu","Pedido fechado"]]:[]).map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-f="${k}">${t}</button>`).join("")+`<input type="search" id="q" placeholder="Buscar cliente ou código" value="${esc(q)}" aria-label="Buscar cliente"><select id="s" aria-label="Ordenar"><option value="prio">Mais urgentes primeiro</option><option value="val">Maior faturamento</option><option value="rec">Compra mais recente</option></select><select id="frs" aria-label="Filtrar pelo resultado do contato"><option value="">Resultado do contato: todos</option>${RES.map(o=>`<option>${o}</option>`).join("")}<option value="__sem">Sem resultado (observações antigas)</option></select><select id="fper" aria-label="Período do contato"><option value="">Qualquer data</option><option value="hoje">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select><label class="rl"><input type="checkbox" id="fult"> só o último contato</label><button class="lk" data-novo="1" title="Adicionar um cliente que ainda não está na sua carteira" style="margin-left:0">➕ Novo cliente</button><button class="lk" data-xls="lista" title="Baixar em planilha (Excel) os clientes que estão na lista, respeitando filtro e busca" style="margin-left:0">⬇ Planilha (<span id="xlsn">0</span>)</button>${ME&&ME.admin&&D.length>1?`<button class="lk" data-xls="todas" title="Baixar todas as carteiras em uma planilha, com uma aba por carteira" style="margin-left:0">⬇ Todas as carteiras</button>`:""}`;
   $("s").value=s;$("frs").value=RF;$("fper").value=PF;$("fult").checked=UF;
   list();
 }
 function rowHtml(r){
   const ph=r[8]?r[8].split("  |  "):[],em=r[9]?r[9].split("; "):[];
   const k=key(r),hs=OBS[r.id]||[],dd=diasSem(r);
-  return`<li class="row ${r[2]}${OPEN.has(k)?" open":""}" data-k="${esc(k)}"><div><div class="nm">${esc(r[0])}</div><div class="sub"><span class="cl c-${esc(r[1])}" title="${esc(CTIP[r[1]]||"")}">${esc(r[1])}</span><span class="st">${r[2]}</span>${r[11]?`<span class="ov" title="Cliente do vendedor ${esc(r[11])}">👤 ${esc(r[11].split(" ")[0])}</span>`:""}${r[3]<=2?'<span class="cr">'+(r[3]===1?"Crítica":"Alta")+"</span>":""}${hs.length?`<span class="nb">📝 ${hs.length}</span>`:""}<span class="sc ${corDias(dd)}" title="Pela última observação de contato registrada">${rotDias(dd)}</span>${dd!==null&&ultObs(r).resultado?`<span class="sc2" title="Resultado do último contato">${esc(ultObs(r).resultado)}</span>`:""}${rtHtml(r)}${vdHtml(r)}${r[19]?`<span class="ad" title="Adicionado manualmente em ${esc(r[20]?fmtData(r[20]):"")}. Não veio da planilha.">➕ Adicionado por ${esc(r[19])}</span>`:""}<span>${r[4]?"última compra "+r[4]+", ":""}${since(r[10])}</span></div></div>
+  return`<li class="row ${r[2]}${OPEN.has(k)?" open":""}" data-k="${esc(k)}"><div><div class="nm">${esc(r[0])}${r[17]?`<span class="cd">cód. ${esc(r[17])}</span>`:""}</div><div class="sub"><span class="cl c-${esc(r[1])}" title="${esc(CTIP[r[1]]||"")}">${esc(r[1])}</span><span class="st">${r[2]}</span>${r[11]?`<span class="ov" title="Cliente do vendedor ${esc(r[11])}">👤 ${esc(r[11].split(" ")[0])}</span>`:""}${r[3]<=2?'<span class="cr">'+(r[3]===1?"Crítica":"Alta")+"</span>":""}${hs.length?`<span class="nb">📝 ${hs.length}</span>`:""}<span class="sc ${corDias(dd)}" title="Pela última observação de contato registrada">${rotDias(dd)}</span>${dd!==null&&ultObs(r).resultado?`<span class="sc2" title="Resultado do último contato">${esc(ultObs(r).resultado)}</span>`:""}${rtHtml(r)}${vdHtml(r)}${r[19]?`<span class="ad" title="Adicionado manualmente em ${esc(r[20]?fmtData(r[20]):"")}. Não veio da planilha.">➕ Adicionado por ${esc(r[19])}</span>`:""}<span>${r[4]?"última compra "+r[4]+", ":""}${since(r[10])}</span></div></div>
 <div class="right"><span class="mc" title="Meses com compra no período">${r[6]} ${r[6]===1?"mês":"meses"} c/ compra</span><div class="val">${money(r[5])}</div><div class="act">${ph[0]?`<a href="tel:${ph[0].replace(/\D/g,"")}" title="${esc(ph[0])}" aria-label="Ligar">📞</a>`:""}${em[0]?`<a href="mailto:${esc(em[0])}" title="${esc(em[0])}" aria-label="Enviar e-mail">✉️</a>`:""}</div></div>
 <div class="det">${r[17]?`<p><b>Código no sistema:</b> ${esc(r[17])}</p>`:""}${r[18]?`<p><b>CNPJ/CPF:</b> ${esc(r[18])}</p>`:""}${r[19]?`<p style="color:var(--mut);font-size:13px">Cliente adicionado manualmente por ${esc(r[19])}${r[20]?" em "+esc(fmtData(r[20])):""}. Não veio da planilha da curva ABC: confira os dados no sistema.</p>`:""}<p><b>Faturamento jan/25 a nov/26:</b> ${full(r[5])}</p><p><b>Últimos 12 meses fechados (nov/25 a out/26):</b> ${r[12]!=null?full(r[12]):"sem faturamento na janela"}</p>${r[7]?`<p><b>Contato:</b> ${esc(r[7])}</p>`:""}<p><b>Telefone:</b> ${ph.length?ph.map(p=>`<a href="tel:${p.replace(/\D/g,"")}">${esc(p)}</a>`).join(" &nbsp; "):"não cadastrado"}</p><p><b>E-mail:</b> ${em.length?em.map(e=>`<a href="mailto:${esc(e)}">${esc(e)}</a>`).join("; "):"não cadastrado"}</p>${r[13]?`<p style="color:var(--mut);font-size:13px">Contato (ou parte dele) vindo da base antiga: confirme antes de usar.</p>`:""}${r[15]?`<p style="color:var(--mut);font-size:13px">Contato corrigido por ${esc(r[14]||"—")} em ${esc(fmtData(r[15]))}.</p>`:""}
 <div class="edt">${EDITK===k?`<label>Contato (nome)<input data-e="contato" value="${esc(r[7])}"></label><label>Telefones (separe por vírgula)<input data-e="telefones" value="${esc(ph.join(", "))}"></label><label>E-mails (separe por vírgula)<input data-e="emails" value="${esc(em.join(", "))}"></label><p class="err" data-emsg></p><div class="fm"><button class="lk" data-ecancel="1">Cancelar</button><button class="sv" data-esave="1">Salvar correção</button></div>`:`<button class="lk" data-edit="1" style="margin-left:0">✏️ Corrigir contato</button>`}</div>
@@ -290,7 +336,7 @@ ${trfHtml(r)}<div class="nota"><h3>Observações do contato</h3>${hs.length?`<di
 <div class="fm"><select aria-label="Resultado do contato"><option value="">Escolha o resultado do contato…</option>${RES.map(o=>`<option${DR[k]?.r===o?" selected":""}>${o}</option>`).join("")}</select><label class="rl"${DR[k]?.r==="Pedido fechado"?"":" hidden"}>Valor do pedido (R$) <input type="text" inputmode="decimal" data-valor placeholder="ex.: 1.104,26" value="${esc(DR[k]?.vl||"")}"></label><label class="rl">Retornar em <input type="date" data-ret min="${hojeStr()}" value="${esc(DR[k]?.d||"")}"></label><button class="sv" data-save="1"${DR[k]?.t?.trim()&&DR[k]?.r?"":" disabled"}>Salvar observação</button></div>
 <div class="ms">Todos que têm acesso a este cliente veem as observações.</div></div></div></li>`;
 }
-function atual(){return D[v].r.filter(r=>match(r)&&resOk(r)&&(r[0]+" "+(r[11]||"")).toLowerCase().includes(q.toLowerCase()))}
+function atual(){return D[v].r.filter(r=>match(r)&&resOk(r)&&(r[0]+" "+(r[11]||"")+" "+(r[17]||"")).toLowerCase().includes(q.toLowerCase()))}
 function list(){
   if(PAIN){$("list").innerHTML=painelHtml();return}
   if(HOJE){
@@ -418,6 +464,9 @@ document.addEventListener("click",async e=>{
   if(e.target.closest("#bsair")){sair();return}
   if(e.target.closest("#bsenha")){$("np1").value="";$("np2").value="";$("pmsg").textContent="";$("dlg").showModal();return}
   if(e.target.closest("#pcancel")){$("dlg").close();return}
+  if(e.target.closest("[data-avisover]")){const b=Object.entries(meusRetornos().porTab).sort((x,y)=>y[1]-x[1])[0];if(b)v=+b[0];HOJE=true;PAIN=false;draw();return}
+  if(e.target.closest("[data-avisopain]")){PAIN=true;HOJE=false;draw();return}
+  if(e.target.closest("[data-avisoon]")){try{Notification.requestPermission().then(()=>avisos())}catch(err){}return}
   if(e.target.closest("[data-novo]")){abrirNovo();return}
   if(e.target.closest("#ncancel")){$("dnovo").close();return}
   const xl=e.target.closest("[data-xls]");
@@ -489,6 +538,8 @@ $("pf").addEventListener("submit",salvarSenha);
 $("nf").addEventListener("submit",salvarNovo);
 if(sb)sb.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT"&&ME){ME=null;setView("login")}});
 iniciar();
+const tmr=setInterval(async()=>{if(!ME||document.visibilityState!=="visible")return;try{setObs(await carregarObs());avisos()}catch(e){}},600000);
+if(tmr&&tmr.unref)tmr.unref();
 
 </script>
 </body></html>
